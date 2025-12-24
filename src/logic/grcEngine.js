@@ -1,5 +1,6 @@
-export function generateReport(inputs) {
+import { RISK_LIBRARY } from './riskData';
 
+export function generateReport(inputs) {
     // --- 1. MATURITY SCORING ENGINE ---
     const calculateMaturity = () => {
         let govScore = 50; // Base
@@ -41,22 +42,64 @@ export function generateReport(inputs) {
     const maturity = calculateMaturity();
 
     // --- 2. RISK REGISTER GENERATOR ---
-    const risks = [];
-    if (inputs.remote === 'yes') {
-        risks.push({ id: 'R1', risk: "Remote Endpoint Compromise", impact: "High", likelihood: "High", level: "High", mitigation: "Enforce Endpoint Encryption & VPN" });
-    }
-    if (inputs.hosting === 'cloud') {
-        risks.push({ id: 'R2', risk: "Cloud Misconfiguration", impact: "Critical", likelihood: "Medium", level: "High", mitigation: "Enable CloudTrail/GuardDuty & Periodic Audits" });
-    }
-    if (inputs.vendors === 'yes') {
-        risks.push({ id: 'R3', risk: "Supply Chain / Vendor Breach", impact: "High", likelihood: "Medium", level: "High", mitigation: "Vendor Risk Assessment & Least Privilege Access" });
-    }
-    if (inputs.dataTypes.includes('pii') || inputs.dataTypes.includes('financial')) {
-        risks.push({ id: 'R4', risk: "Data Leakage / Breach", impact: "Critical", likelihood: "Low", level: "High", mitigation: "DLP (Data Loss Prevention) & Encryption at Rest" });
-    }
-    // Default Risk
-    risks.push({ id: 'R5', risk: "Insider Threat", impact: "Medium", likelihood: "Low", level: "Medium", mitigation: "Role-Based Access Control (RBAC) & Logging" });
+    /* 
+       Dynamic Risk Selection Logic:
+       1. Always include 'general' risks.
+       2. Include 'cloud' if hosting is cloud.
+       3. Include 'onprem/office' if hosting onprem or office model.
+       4. Include 'remote' if remote workforce.
+       5. Include 'pii/health/finance' based on data types.
+       6. Include 'app' if SaaS/App dev (assumed for most tech).
+    */
 
+    const relevantTags = new Set(['general']);
+
+    if (inputs.hosting === 'cloud') relevantTags.add('cloud');
+    if (inputs.hosting === 'onprem' || inputs.hosting === 'hybrid') {
+        relevantTags.add('onprem');
+        relevantTags.add('hardware');
+    }
+
+    if (inputs.remote === 'yes' || inputs.remote === 'hybrid') relevantTags.add('remote');
+    if (inputs.remote === 'no' || inputs.remote === 'hybrid') {
+        relevantTags.add('office');
+        relevantTags.add('physical');
+    }
+
+    if (inputs.network === 'yes') relevantTags.add('network');
+
+    // Data Tags
+    if (inputs.dataTypes.includes('pii')) relevantTags.add('pii');
+    if (inputs.dataTypes.includes('health')) relevantTags.add('health');
+    if (inputs.dataTypes.includes('financial')) relevantTags.add('finance');
+    if (inputs.dataTypes.includes('ip')) relevantTags.add('ip');
+
+    // Vendors
+    if (inputs.vendors === 'yes') relevantTags.add('vendors');
+
+    // App/Tech specifics (Assume all tech companies have 'app' risks)
+    if (inputs.industry === 'saas' || inputs.industry === 'ecommerce' || inputs.industry === 'fintech') {
+        relevantTags.add('app');
+    }
+
+    // Filter the library
+    let activeRisks = RISK_LIBRARY.filter(r => {
+        // Check if risk has at least one relevant tag
+        return r.tags.some(tag => relevantTags.has(tag));
+    });
+
+    const riskOrder = { 'Critical': 0, 'High': 1, 'Medium': 2, 'Low': 3 };
+    activeRisks.sort((a, b) => riskOrder[a.level] - riskOrder[b.level]);
+
+    // Map to simple structure
+    const risks = activeRisks.map(r => ({
+        id: r.id,
+        risk: r.risk,
+        impact: r.impact,
+        likelihood: r.likelihood,
+        level: r.level,
+        mitigation: r.mitigation
+    }));
 
     // --- 3. SECTION GENERATION ---
 
